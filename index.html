@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>Segnalazioni Beat Rumble</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; background:radial-gradient(circle at 50% -10%,#2a1b60,#0d0820 55%,#070412); color:#ece6ff; font:16px/1.5 system-ui,"Segoe UI",Arial,sans-serif; padding:24px 16px 48px; }
+  main { max-width:900px; margin:0 auto; }
+  h1 { margin:0 0 4px; color:#ffe14a; font-size:clamp(26px,5vw,40px); }
+  .sub { margin:0 0 18px; color:#bdb3de; }
+  .card { background:rgba(26,18,56,.94); border:1px solid #4b3a96; border-radius:12px; padding:16px; margin:12px 0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .row.between { justify-content:space-between; }
+  .dot { width:9px; height:9px; border-radius:50%; background:#43e97b; box-shadow:0 0 0 4px rgba(67,233,123,.15); display:inline-block; }
+  .dot.off { background:#ff6b81; box-shadow:0 0 0 4px rgba(255,107,129,.15); }
+  .badge { display:inline-block; background:#3a2a80; border-radius:999px; padding:2px 10px; font-size:12.5px; color:#e8e0ff; }
+  .mod { margin:0 0 4px; font-size:19px; color:#ffe14a; }
+  .reason { margin:8px 0; white-space:pre-wrap; }
+  .meta { color:#bdb3de; font-size:13.5px; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:12px; }
+  a.btn, button { font:inherit; border:0; border-radius:8px; padding:10px 14px; color:#fff; background:#3a2a80; text-decoration:none; cursor:pointer; }
+  a.btn.del { background:#6a1d3a; }
+  a.btn.keep { background:#3a2a80; }
+  button.primary { background:#ffe14a; color:#171026; font-weight:700; }
+  button.ghost { background:#2a2050; color:#cfc6ff; }
+  input { font:inherit; border:1px solid #4b3a96; border-radius:8px; padding:11px 12px; background:#1a1238; color:#fff; min-width:0; flex:1; }
+  label { display:block; color:#bdb3de; font-size:13.5px; margin:10px 0 5px; }
+  .empty { color:#bdb3de; padding:18px 0; }
+  .error { color:#ffb3c0; }
+  .hidden { display:none !important; }
+  .hint { color:#9c92c4; font-size:13px; margin-top:10px; }
+  .live { color:#bdb3de; font-size:13px; }
+  footer { max-width:900px; margin:26px auto 0; color:#8f85b8; font-size:12.5px; }
+  a { color:#ffe14a; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Segnalazioni Beat Rumble</h1>
+  <p class="sub">Inbox privata del creatore: nessuna email, solo segnalazioni delle mod.</p>
+
+  <section id="login" class="card">
+    <h2 style="margin:0;font-size:19px">Entra nell'inbox</h2>
+    <p class="meta">Inserisci la chiave privata una sola volta: resta salvata in questo browser.</p>
+    <form id="loginForm">
+      <label for="key">Chiave inbox</label>
+      <div class="row">
+        <input id="key" type="password" autocomplete="current-password" required>
+        <button class="primary" type="submit">Entra</button>
+      </div>
+    </form>
+    <div id="loginMsg" class="error" role="alert"></div>
+    <p class="hint">Questa pagina è pubblica su GitHub Pages, ma le segnalazioni sono visibili solo con la chiave. Non condividerla.</p>
+  </section>
+
+  <section id="dash" class="hidden">
+    <div class="card row between">
+      <div>
+        <div class="row" style="gap:8px"><span id="dot" class="dot off"></span><b id="status">Connessione...</b></div>
+        <div id="count" class="meta">In attesa: 0</div>
+      </div>
+      <div class="row">
+        <button id="refresh" class="ghost" type="button">Aggiorna ora</button>
+        <button id="logout" class="ghost" type="button">Esci</button>
+      </div>
+    </div>
+    <p class="live" id="updated">Mai aggiornato.</p>
+    <div id="list"></div>
+    <p class="hint">I pulsanti aprono la pagina di decisione: <b>SÌ, ELIMINA IL LIVELLO</b> oppure <b>NO, MANTIENI IL LIVELLO</b>. La lista si aggiorna da sola ogni pochi secondi.</p>
+  </section>
+</main>
+<footer>
+  Pagina privata di <a href="https://gattoita-lab.github.io/beat-rumble/" target="_blank" rel="noopener">Beat Rumble</a> · segnalazioni in tempo reale · nessuna email.
+</footer>
+
+<script>
+(function () {
+  'use strict';
+  var API = 'https://fortunate-dodo-558.eu-west-1.convex.site';
+  var KEYNAME = 'br_reports_key';
+  var POLL = 2500;
+  var key = '';
+  var timer = 0;
+  var busy = false;
+  var login = document.getElementById('login');
+  var dash = document.getElementById('dash');
+  var loginForm = document.getElementById('loginForm');
+  var keyInput = document.getElementById('key');
+  var loginMsg = document.getElementById('loginMsg');
+  var list = document.getElementById('list');
+  var count = document.getElementById('count');
+  var status = document.getElementById('status');
+  var dot = document.getElementById('dot');
+  var updated = document.getElementById('updated');
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function loadKey() {
+    try { return localStorage.getItem(KEYNAME) || ''; } catch (e) { return ''; }
+  }
+
+  function saveKey(v) {
+    try { localStorage.setItem(KEYNAME, v); } catch (e) { }
+  }
+
+  function forgetKey() {
+    try { localStorage.removeItem(KEYNAME); } catch (e) { }
+  }
+
+  function showLogin(message) {
+    key = '';
+    forgetKey();
+    if (timer) { clearTimeout(timer); timer = 0; }
+    dash.classList.add('hidden');
+    login.classList.remove('hidden');
+    loginMsg.textContent = message || '';
+    keyInput.value = '';
+    keyInput.focus();
+  }
+
+  function showDash() {
+    login.classList.add('hidden');
+    dash.classList.remove('hidden');
+  }
+
+  function setLive(on, label) {
+    dot.className = 'dot' + (on ? '' : ' off');
+    status.textContent = label || (on ? 'In tempo reale' : 'Connessione persa');
+  }
+
+  function decisionLink(report, action) {
+    var a = el('a', 'btn ' + (action === 'delete' ? 'del' : 'keep'), action === 'delete' ? 'SÌ, ELIMINA IL LIVELLO' : 'NO, MANTIENI IL LIVELLO');
+    a.href = API + '/api/reports/decide?token=' + encodeURIComponent(report.token) + '&action=' + action + '&key=' + encodeURIComponent(key);
+    a.target = '_blank';
+    a.rel = 'noopener';
+    return a;
+  }
+
+  function render(reports) {
+    list.textContent = '';
+    if (!reports.length) {
+      list.appendChild(el('div', 'card empty', 'Nessuna segnalazione in attesa.'));
+      return;
+    }
+    reports.forEach(function (r) {
+      var card = el('article', 'card');
+      card.appendChild(el('h2', 'mod', r.modName || 'Mod'));
+      var row = el('div', 'row');
+      row.appendChild(el('span', 'badge', r.category || 'Altro'));
+      var when = el('span', 'meta', 'Segnalato da ' + (r.reporter || 'Anonimo'));
+      if (r.createdAt) {
+        var d = new Date(r.createdAt);
+        if (!isNaN(d.getTime())) when.textContent += ' · ' + d.toLocaleString('it-IT');
+      }
+      row.appendChild(when);
+      card.appendChild(row);
+      card.appendChild(el('p', 'reason', r.reason || ''));
+      var actions = el('div', 'actions');
+      actions.appendChild(decisionLink(r, 'delete'));
+      actions.appendChild(decisionLink(r, 'keep'));
+      card.appendChild(actions);
+      list.appendChild(card);
+    });
+  }
+
+  function poll() {
+    if (timer) { clearTimeout(timer); timer = 0; }
+    if (!key) return;
+    if (busy) return;
+    busy = true;
+    var ctl = window.AbortController ? new AbortController() : null;
+    var tmo = ctl ? setTimeout(function () { ctl.abort(); }, 9000) : 0;
+    fetch(API + '/api/reports/admin.json?key=' + encodeURIComponent(key), { cache: 'no-store', signal: ctl ? ctl.signal : undefined })
+      .then(function (r) {
+        return r.json().then(function (data) {
+          if (!r.ok) throw { status: r.status, data: data };
+          return data;
+        });
+      })
+      .then(function (data) {
+        if (!key) return;
+        setLive(true, 'In tempo reale');
+        var reports = data.reports || [];
+        count.textContent = 'In attesa: ' + (data.count !== undefined ? data.count : reports.length);
+        updated.textContent = 'Aggiornato alle ' + new Date().toLocaleTimeString('it-IT');
+        render(reports);
+      })
+      .catch(function (e) {
+        if (!key) return;
+        if (e && e.status === 403) {
+          showLogin('Chiave non valida. Riprova.');
+          return;
+        }
+        setLive(false, 'Connessione persa, riprovo...');
+      })
+      .finally(function () {
+        if (tmo) clearTimeout(tmo);
+        busy = false;
+        if (key) timer = setTimeout(poll, POLL);
+      });
+  }
+
+  loginForm.addEventListener('submit', function (e) {
+    e.preventDefault();
+    var v = keyInput.value.trim();
+    if (!v) return;
+    key = v;
+    saveKey(v);
+    loginMsg.textContent = '';
+    showDash();
+    poll();
+  });
+
+  document.getElementById('refresh').addEventListener('click', poll);
+  document.getElementById('logout').addEventListener('click', function () { showLogin(''); });
+
+  key = loadKey();
+  if (key) {
+    showDash();
+    poll();
+  } else {
+    showLogin('');
+  }
+})();
+</script>
+</body>
+</html>
